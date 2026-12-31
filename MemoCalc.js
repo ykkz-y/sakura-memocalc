@@ -38,6 +38,19 @@ function fact(n) {
     for (var i = 2; i <= n; i++) r *= i;
     return r;
 }
+// 10^n ”{‚·‚éBŠ|‚¯ŽZ‚ÌŒë·‚ð”ð‚¯‚é‚½‚ßŽw”•”‚ð‘‚«Š·‚¦‚é
+function shift10(x, n) {
+    var p = String(x).split("e");
+    return Number(p[0] + "e" + (Number(p[1] || 0) + n));
+}
+// Excel ‚Ì ROUND ‚Æ“¯‚¶ŽlŽÌŒÜ“ü (0.5 ‚Í 0 ‚©‚ç‰“‚¢‚Ù‚¤‚Ö)Bn ‚ª•‰‚È‚ç®”•”‚ðŠÛ‚ß‚é
+function round(x, n) {
+    n = trunc(n || 0);
+    var a = shift10(Number(Math.abs(x).toPrecision(15)), n);
+    if (!(a < 1e15)) return x;
+    a = shift10(Math.floor(a + 0.5), -n);
+    return x < 0 ? -a : a;
+}
 function trunc(x) { return x < 0 ? Math.ceil(x) : Math.floor(x); }
 
 // –¼‘O: [ˆø”‚Ì” (-1 ‚Í‰Â•Ï), ŽÀ‘•]
@@ -60,7 +73,7 @@ var BUILTIN = {
     fix:   [1, trunc],
     floor: [1, Math.floor],
     ceil:  [1, Math.ceil],
-    round: [-1, function (x, n) { var p = Math.pow(10, n || 0); return Math.round(x * p) / p; }],
+    round: [-1, round],
     rad:   [1, function (x) { return x * Math.PI / 180; }],
     deg:   [1, function (x) { return x * 180 / Math.PI; }],
     max:   [-1, Math.max],
