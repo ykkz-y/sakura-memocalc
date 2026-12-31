@@ -1,0 +1,8 @@
+# エディタのバックアップ
+*.bak
+*.skr
+*~
+
+# OS が作るファイル
+Thumbs.db
+desktop.ini
