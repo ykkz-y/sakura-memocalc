@@ -19,6 +19,7 @@ var NAME = "[" + NAME_CHARS + "][0-9" + NAME_CHARS + "]*";
 var RE_NAME = new RegExp("^" + NAME + "$");
 var RE_ASSIGN = new RegExp("^\\s*(" + NAME + ")\\s*=(?!=)\\s*(.+)$");
 var RE_FUNCDEF = new RegExp("^\\s*(" + NAME + ")\\s*\\(([^)]*)\\)\\s*=\\s*(.+)$");
+var RE_CALL_NAME = new RegExp("(" + NAME + ")\\s*$");
 var RE_RESULT = /^  [=!] /;
 var RE_LITERAL = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
 
@@ -73,15 +74,52 @@ var BUILTIN = {
 function syn(msg) { return { syntax: true, msg: msg }; }
 function rt(msg) { return { syntax: false, msg: msg }; }
 
-// 全角→半角、コメント除去、数値の3桁カンマ除去
+// 全角→半角、コメント除去
 function normalize(s) {
     s = s.replace(/\/\/.*$/, "");
     s = s.replace(/[０-９．＋－＊／（）＾％＝；，]/g, function (c) {
         return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
     });
     s = s.replace(/×/g, "*").replace(/÷/g, "/").replace(/\u2212/g, "-");
-    s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
     return s.replace(/^\s+|\s+$/g, "");
+}
+
+// 関数の引数の数。可変なら -1、未定義なら null
+function arity(name, funcs) {
+    var key = name.toLowerCase();
+    if (funcs.hasOwnProperty(key)) return funcs[key].params.length;
+    return BUILTIN.hasOwnProperty(key) ? BUILTIN[key][0] : null;
+}
+
+// s の open 番目の "(" に対応するかっこの直下に ";" があるか
+function hasSemicolon(s, open) {
+    for (var i = open + 1, depth = 0; i < s.length; i++) {
+        var c = s.charAt(i);
+        if (c == "(") depth++;
+        else if (c == ")") { if (depth-- == 0) return false; }
+        else if (c == ";" && depth == 0) return true;
+    }
+    return false;
+}
+
+// 桁区切りのカンマを除く。引数を 2 個以上とれる関数のかっこの中では、
+// "," を引数の区切りとして残す (";" で区切ってあれば "," は桁区切りとみなす)
+function stripCommas(s, funcs) {
+    var out = "", stack = [], sep = false;
+    for (var i = 0; i < s.length; i++) {
+        var c = s.charAt(i);
+        if (c == "(") {
+            stack.push(sep);
+            var m = s.substring(0, i).match(RE_CALL_NAME);
+            sep = !!m && arity(m[1], funcs) != 1 && !hasSemicolon(s, i);
+        } else if (c == ")") {
+            sep = stack.length > 0 ? stack.pop() : false;
+        } else if (c == "," && !sep && /\d$/.test(out) && /^\d{3}(?!\d)/.test(s.substring(i + 1))) {
+            continue;
+        }
+        out += c;
+    }
+    return out;
 }
 
 function tokenize(s) {
@@ -104,7 +142,7 @@ function tokenize(s) {
 
 function evaluate(src, vars, funcs, depth) {
     if (depth > 50) throw rt("関数の呼び出しが深すぎます");
-    var t = tokenize(src), i = 0;
+    var t = tokenize(stripCommas(src, funcs)), i = 0;
 
     function peek() { return i < t.length ? t[i] : null; }
     function isOp(c) { var k = peek(); return k && k.type == "op" && k.v == c; }
@@ -227,7 +265,7 @@ function processLine(line, ctx) {
     var name = null, expr = s;
     if ((m = s.match(RE_ASSIGN))) { name = m[1].toLowerCase(); expr = m[2]; }
     expr = expr.replace(/\s*=\s*$/, "");
-    if (!name && RE_LITERAL.test(expr)) return null;
+    if (!name && RE_LITERAL.test(stripCommas(expr, ctx.funcs))) return null;
 
     try {
         var v = evaluate(expr, ctx.vars, ctx.funcs, 0);
